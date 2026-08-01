@@ -1,0 +1,106 @@
+# Global Stock Portfolio Tracker
+
+A cross-platform Windows desktop application for tracking stock portfolios across **US, India (NSE/BSE), and Singapore (SGX)** markets.
+
+Built with **Python + PySide6 (Qt)**, powered by **Yahoo Finance**, and packaged as a standalone `.exe` via PyInstaller.
+
+---
+
+## Features
+
+| Feature | Details |
+|---|---|
+| **Global Markets** | US (AAPL, NVDA), India NSE (RELIANCE.NS), India BSE (500325.BO), Singapore (D05.SI) |
+| **Live Quotes** | Yahoo Finance — free, no API key required |
+| **P&L Tracking** | Unrealized P&L ($ and %), daily change per position |
+| **Currency Conversion** | USD / SGD / INR portfolio normalization with live forex |
+| **Async Refresh** | QThread-based — GUI never freezes |
+| **Offline Mode** | Falls back to local JSON cache on network failure |
+| **Local Storage** | SQLite in `%APPDATA%\StockPortfolioTracker\` |
+| **Export** | CSV export of full portfolio |
+| **Dark Theme** | Deep navy + emerald accent, full Qt stylesheet |
+
+---
+
+## Project Structure
+
+```
+stock_portfolio_tracker/
+├── main.py                     # Entry point
+├── requirements.txt
+├── build.bat                   # PyInstaller build script
+├── check_imports.py            # Import smoke test
+├── assets/
+│   └── icon.ico
+├── app/
+│   ├── models.py               # Dataclasses
+│   ├── database.py             # SQLite CRUD
+│   ├── api.py                  # yfinance wrapper + forex
+│   ├── worker.py               # QThread workers
+│   └── gui/
+│       ├── main_window.py      # Root window
+│       ├── portfolio_table.py  # Color-coded table
+│       ├── add_edit_dialog.py  # Add/Edit modal
+│       ├── summary_bar.py      # KPI banner
+│       └── styles.py           # Qt dark stylesheet
+└── tests/
+    └── test_api.py             # US/IN/SG market validation
+```
+
+---
+
+## Quick Start
+
+### 1. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Run the app
+
+```bash
+python main.py
+```
+
+### 3. Run API tests
+
+```bash
+python tests/test_api.py
+```
+
+### 4. Build the .exe
+
+```bat
+build.bat
+```
+
+The executable will be created at `dist\StockPortfolioTracker.exe`.
+
+---
+
+## Supported Ticker Formats
+
+| Market | Example | Suffix |
+|---|---|---|
+| US NYSE/NASDAQ | `AAPL`, `NVDA`, `TSLA` | *(none)* |
+| India NSE | `RELIANCE.NS`, `INFY.NS` | `.NS` |
+| India BSE | `500325.BO` | `.BO` |
+| Singapore SGX | `D05.SI`, `O39.SI` | `.SI` |
+| UK LSE | `BARC.L` | `.L` |
+| Hong Kong | `0700.HK` | `.HK` |
+
+---
+
+## Data Storage
+
+- **Database**: `%APPDATA%\StockPortfolioTracker\portfolio.db`
+- **Quote Cache**: `%APPDATA%\StockPortfolioTracker\quotes_cache.json`
+
+---
+
+## Notes
+
+- Yahoo Finance data is **delayed** (15-20 minutes for most markets).
+- No API key required.
+- The app works **offline** using the last successful quote cache.
