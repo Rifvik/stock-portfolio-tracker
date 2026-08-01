@@ -1,6 +1,10 @@
 # Global Stock Portfolio Tracker
 
+[![Latest Release](https://img.shields.io/github/v/release/Rifvik/stock-portfolio-tracker?color=00c853&label=Download%20.exe)](https://github.com/Rifvik/stock-portfolio-tracker/releases/latest)
+
 A cross-platform Windows desktop application for tracking stock portfolios across **US, India (NSE/BSE), and Singapore (SGX)** markets.
+
+[![Download StockPortfolioTracker.exe](https://img.shields.io/badge/Download-StockPortfolioTracker.exe%20(v1.0.0)-blue?style=for-the-badge&logo=windows)](https://github.com/Rifvik/stock-portfolio-tracker/releases/download/v1.0.0/StockPortfolioTracker.exe)
 
 ![Stock Portfolio Tracker Demo](assets/demo.png)
 
