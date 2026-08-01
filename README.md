@@ -17,7 +17,7 @@ Built with **Python + PySide6 (Qt)**, powered by **Yahoo Finance**, and packaged
 | **Async Refresh** | QThread-based — GUI never freezes |
 | **Offline Mode** | Falls back to local JSON cache on network failure |
 | **Local Storage** | SQLite in `%APPDATA%\StockPortfolioTracker\` |
-| **Export** | CSV export of full portfolio |
+| **Export / Import** | Export to CSV & Import from CSV or Excel (`.xlsx`/`.xls`) files |
 | **Dark Theme** | Deep navy + emerald accent, full Qt stylesheet |
 
 ---
