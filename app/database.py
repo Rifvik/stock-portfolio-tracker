@@ -155,6 +155,32 @@ class DatabaseManager:
         logger.info("Added position id=%s symbol=%s", position.id, position.full_symbol)
         return position
 
+    def add_positions_batch(self, positions: List[Position]) -> List[Position]:
+        conn = self._get_conn()
+        saved_positions = []
+        for position in positions:
+            cur = conn.execute(
+                """
+                INSERT INTO positions
+                    (ticker, exchange_suffix, quantity, avg_buy_price, currency, purchase_date, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    position.ticker.upper(),
+                    position.exchange_suffix,
+                    position.quantity,
+                    position.avg_buy_price,
+                    position.currency,
+                    position.purchase_date.isoformat() if position.purchase_date else None,
+                    position.notes,
+                ),
+            )
+            position.id = cur.lastrowid
+            saved_positions.append(position)
+        conn.commit()
+        logger.info("Batch added %d positions", len(saved_positions))
+        return saved_positions
+
     # ---- Update ------------------------------------------------------
 
     def update_position(self, position: Position) -> None:

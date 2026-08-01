@@ -22,6 +22,7 @@ from app.worker import QuoteWorker, ForexWorker
 from app.gui.summary_bar import SummaryBar
 from app.gui.portfolio_table import PortfolioTable
 from app.gui.add_edit_dialog import AddEditDialog
+from app.gui.import_dialog import ImportDialog
 from app.gui.styles import COLOR_WARN, COLOR_PROFIT, COLOR_LOSS, COLOR_ACCENT
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,11 @@ class MainWindow(QMainWindow):
         add_act.triggered.connect(self._open_add_dialog)
         file_menu.addAction(add_act)
 
+        import_act = QAction("&Import Portfolio… (CSV/Excel)", self)
+        import_act.setShortcut(QKeySequence("Ctrl+I"))
+        import_act.triggered.connect(self._import_portfolio)
+        file_menu.addAction(import_act)
+
         file_menu.addSeparator()
 
         export_act = QAction("&Export to CSV…", self)
@@ -156,12 +162,16 @@ class MainWindow(QMainWindow):
                 break
 
         tb.addSeparator()
+        import_act = tb.addAction("⬆  Import (CSV/Excel)")
+        import_act.triggered.connect(self._import_portfolio)
+        tb.addSeparator()
         edit_act = tb.addAction("✏  Edit Selected")
         edit_act.triggered.connect(self._edit_selected)
         delete_act = tb.addAction("🗑  Delete Selected")
         delete_act.triggered.connect(self._delete_selected)
         tb.addSeparator()
         export_act = tb.addAction("⬇  Export CSV")
+        export_act.triggered.connect(self._export_csv)
         export_act.triggered.connect(self._export_csv)
 
     def _build_statusbar(self):
@@ -332,6 +342,19 @@ class MainWindow(QMainWindow):
             self._rebuild_table()
             self._update_summary()
             self._status_label.setText(f"Added {position.full_symbol}")
+
+    def _import_portfolio(self):
+        dlg = ImportDialog(parent=self)
+        if dlg.exec() == ImportDialog.DialogCode.Accepted:
+            new_positions = dlg.get_positions()
+            if not new_positions:
+                return
+            saved = self._db.add_positions_batch(new_positions)
+            self._positions.extend(saved)
+            self._rebuild_table()
+            self._update_summary()
+            self._start_refresh()
+            self._status_label.setText(f"Successfully imported {len(saved)} position(s).")
 
     def _open_edit_dialog(self, position_id: int):
         position = next((p for p in self._positions if p.id == position_id), None)
