@@ -2,6 +2,8 @@
 
 A cross-platform Windows desktop application for tracking stock portfolios across **US, India (NSE/BSE), and Singapore (SGX)** markets.
 
+![Stock Portfolio Tracker Demo](assets/demo.png)
+
 Built with **Python + PySide6 (Qt)**, powered by **Yahoo Finance**, and packaged as a standalone `.exe` via PyInstaller.
 
 ---
@@ -31,7 +33,8 @@ stock_portfolio_tracker/
 ├── build.bat                   # PyInstaller build script
 ├── check_imports.py            # Import smoke test
 ├── assets/
-│   └── icon.ico
+│   ├── icon.ico
+│   └── demo.png
 ├── app/
 │   ├── models.py               # Dataclasses
 │   ├── database.py             # SQLite CRUD
