@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 
 from app.gui.main_window import MainWindow
-from app.gui.styles import MAIN_STYLESHEET
+from app.gui.styles import get_stylesheet
 
 
 def main():
@@ -29,8 +29,8 @@ def main():
     app.setOrganizationName("StockPortfolioTracker")
     app.setApplicationDisplayName("Global Stock Portfolio Tracker")
 
-    # Apply dark theme
-    app.setStyleSheet(MAIN_STYLESHEET)
+    # Apply default theme stylesheet
+    app.setStyleSheet(get_stylesheet())
 
     # Set app icon if present
     icon_path = os.path.join(os.path.dirname(__file__), "assets", "icon.ico")

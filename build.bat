@@ -2,8 +2,6 @@
 :: ============================================================
 :: Stock Portfolio Tracker — PyInstaller Build Script
 :: ============================================================
-:: Usage: Double-click build.bat or run from project root
-:: ============================================================
 
 echo.
 echo ============================================================
@@ -11,8 +9,13 @@ echo  Building Stock Portfolio Tracker .exe ...
 echo ============================================================
 echo.
 
+:: Kill running instance so PyInstaller can overwrite the .exe
+echo  Closing any running instance...
+taskkill /f /im StockPortfolioTracker.exe >nul 2>&1
+timeout /t 1 /nobreak >nul
+
 :: Ensure PyInstaller is installed
-pip install pyinstaller --quiet
+.venv\Scripts\python -m pip install pyinstaller --quiet
 
 :: Clean previous builds
 if exist "dist" rmdir /s /q "dist"
@@ -20,7 +23,7 @@ if exist "build" rmdir /s /q "build"
 if exist "StockPortfolioTracker.spec" del "StockPortfolioTracker.spec"
 
 :: Build the executable
-pyinstaller ^
+.venv\Scripts\pyinstaller ^
     --onefile ^
     --windowed ^
     --name "StockPortfolioTracker" ^
@@ -51,4 +54,3 @@ echo.
 echo ============================================================
 echo  Done!
 echo ============================================================
-pause

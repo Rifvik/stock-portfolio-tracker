@@ -16,11 +16,7 @@ from PySide6.QtWidgets import (
 from app.models import Position
 from app.api import MarketAPI
 from app.worker import ValidateTickerWorker
-from app.gui.styles import (
-    COLOR_ACCENT, COLOR_PROFIT, COLOR_LOSS, COLOR_WARN,
-    COLOR_TEXT_SECONDARY, COLOR_BG_MID, COLOR_BG_DARK,
-    COLOR_BORDER, COLOR_TEXT_PRIMARY,
-)
+from app.gui.styles import get_theme, THEMES, set_current_theme, get_stylesheet
 
 EXCHANGE_SUFFIXES = [
     ("US (NYSE / NASDAQ)", ""),
@@ -78,13 +74,13 @@ class AddEditDialog(QDialog):
         title.setStyleSheet(f"""
             font-size: 18px;
             font-weight: 700;
-            color: {COLOR_TEXT_PRIMARY};
+            color: {get_theme().text_primary};
         """)
         root.addWidget(title)
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {COLOR_BORDER};")
+        sep.setStyleSheet(f"color: {get_theme().border};")
         root.addWidget(sep)
 
         # ── Ticker group
@@ -291,15 +287,15 @@ class AddEditDialog(QDialog):
 
     def _set_validation_ok(self, msg: str):
         self._validation_label.setText(msg)
-        self._validation_label.setStyleSheet(f"color: {COLOR_PROFIT}; font-size: 12px;")
+        self._validation_label.setStyleSheet(f"color: {get_theme().profit}; font-size: 12px;")
 
     def _set_validation_error(self, msg: str):
         self._validation_label.setText(msg)
-        self._validation_label.setStyleSheet(f"color: {COLOR_LOSS}; font-size: 12px;")
+        self._validation_label.setStyleSheet(f"color: {get_theme().loss}; font-size: 12px;")
 
     def _set_validation_pending(self, msg: str):
         self._validation_label.setText(msg)
-        self._validation_label.setStyleSheet(f"color: {COLOR_WARN}; font-size: 12px;")
+        self._validation_label.setStyleSheet(f"color: {get_theme().warn}; font-size: 12px;")
 
     # ------------------------------------------------------------------
     # Result extraction

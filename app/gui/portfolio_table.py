@@ -1,7 +1,8 @@
 """
 Portfolio table widget — sortable, color-coded, right-click context menu.
+Monetary columns sort by values normalized to the active display currency.
 """
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal, QPoint
 from PySide6.QtGui import QColor, QFont, QAction, QCursor
@@ -10,31 +11,25 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QWidget,
 )
 
-from app.models import Position, PositionMetrics, Quote
-from app.api import MarketAPI
-from app.gui.styles import (
-    COLOR_PROFIT, COLOR_PROFIT_BG,
-    COLOR_LOSS, COLOR_LOSS_BG,
-    COLOR_NEUTRAL, COLOR_TEXT_SECONDARY,
-    COLOR_BG_MID, COLOR_BG_DARK,
-)
+from app.models import PositionMetrics
+from app.gui.styles import get_theme
 
 CURRENCY_SYMBOLS = {"USD": "$", "SGD": "S$", "INR": "₹"}
 
 COLUMNS = [
-    ("Ticker",      "ticker",           90,  False),
-    ("Name",        "name",             180, False),
-    ("Exchange",    "exchange",         80,  False),
-    ("Qty",         "quantity",         70,  True),
-    ("Avg Buy",     "avg_buy",          100, True),
-    ("Curr Price",  "curr_price",       100, True),
-    ("Total Value", "total_value",      110, True),
-    ("Cost",        "cost",             110, True),
-    ("P&L",         "pnl",             110, True),
-    ("P&L %",       "pnl_pct",          80,  True),
-    ("Day Chg",     "day_chg",         110, True),
-    ("Day Chg %",   "day_chg_pct",      85,  True),
-    ("Currency",    "currency",         75,  False),
+    ("Ticker",      "ticker",       90,  False),
+    ("Name",        "name",        180,  False),
+    ("Exchange",    "exchange",     80,  False),
+    ("Qty",         "quantity",     70,  True),
+    ("Avg Buy",     "avg_buy",     100,  True),
+    ("Curr Price",  "curr_price",  100,  True),
+    ("Total Value", "total_value", 110,  True),
+    ("Cost",        "cost",        110,  True),
+    ("P&L",         "pnl",         110,  True),
+    ("P&L %",       "pnl_pct",      80,  True),
+    ("Day Chg",     "day_chg",     110,  True),
+    ("Day Chg %",   "day_chg_pct",  85,  True),
+    ("Currency",    "currency",     75,  False),
 ]
 
 COL_INDEX = {col[1]: i for i, col in enumerate(COLUMNS)}
@@ -42,8 +37,10 @@ COL_INDEX = {col[1]: i for i, col in enumerate(COLUMNS)}
 
 def _fmt(value: float, currency: str, signed: bool = False) -> str:
     sym = CURRENCY_SYMBOLS.get(currency, currency + " ")
-    sign = ("+" if value >= 0 else "") if signed else ""
-    return f"{sign}{sym}{abs(value):,.2f}" if not signed or value >= 0 else f"-{sym}{abs(value):,.2f}"
+    if not signed or value >= 0:
+        sign = "+" if signed else ""
+        return f"{sign}{sym}{abs(value):,.2f}"
+    return f"-{sym}{abs(value):,.2f}"
 
 
 def _pct(value: float, signed: bool = False) -> str:
@@ -52,7 +49,7 @@ def _pct(value: float, signed: bool = False) -> str:
 
 
 class _NumericItem(QTableWidgetItem):
-    """QTableWidgetItem that sorts numerically."""
+    """QTableWidgetItem that sorts by a numeric key (currency-normalised for monetary cols)."""
 
     def __init__(self, display: str, sort_key: float):
         super().__init__(display)
@@ -97,22 +94,29 @@ class PortfolioTable(QTableWidget):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
 
-        # Column widths
         header = self.horizontalHeader()
         for i, (_, _, width, _) in enumerate(COLUMNS):
             self.setColumnWidth(i, width)
         header.setStretchLastSection(False)
         header.setSectionResizeMode(COL_INDEX["name"], QHeaderView.ResizeMode.Stretch)
 
-        # Row height
         self.verticalHeader().setDefaultSectionSize(40)
 
     # ------------------------------------------------------------------
     # Data loading
     # ------------------------------------------------------------------
 
-    def populate(self, metrics: List[PositionMetrics]):
-        """Rebuild the table from a list of PositionMetrics."""
+    def populate(
+        self,
+        metrics: List[PositionMetrics],
+        get_rate_cb: Optional[Callable[[str, str], float]] = None,
+        display_ccy: str = "USD",
+    ):
+        """Rebuild the table.
+
+        get_rate_cb(from_ccy, to_ccy) -> float  is used to normalise
+        monetary sort keys to display_ccy so cross-currency sorting is fair.
+        """
         self._metrics = metrics
         self._id_to_row = {}
 
@@ -121,21 +125,36 @@ class PortfolioTable(QTableWidget):
         self.setRowCount(len(metrics))
 
         for row, m in enumerate(metrics):
-            self._fill_row(row, m)
+            self._fill_row(row, m, get_rate_cb, display_ccy)
             if m.position.id is not None:
                 self._id_to_row[m.position.id] = row
 
         self.setSortingEnabled(True)
 
-    def _fill_row(self, row: int, m: PositionMetrics):
+    def _fill_row(
+        self,
+        row: int,
+        m: PositionMetrics,
+        get_rate_cb: Optional[Callable[[str, str], float]],
+        display_ccy: str,
+    ):
         p = m.position
         q = m.quote
         ccy = m.currency
-
         has_data = q is not None
 
-        def cell(text: str, numeric_val: float = 0.0, align=Qt.AlignmentFlag.AlignRight) -> QTableWidgetItem:
-            item = _NumericItem(text, numeric_val) if align == Qt.AlignmentFlag.AlignRight else QTableWidgetItem(text)
+        # Exchange-rate multipliers for sort-key normalisation
+        rate = get_rate_cb(ccy, display_ccy) if get_rate_cb else 1.0
+        pos_rate = get_rate_cb(p.currency, display_ccy) if get_rate_cb else 1.0
+
+        t = get_theme()
+
+        def cell(text: str, sort_key: float = 0.0,
+                 align=Qt.AlignmentFlag.AlignRight) -> QTableWidgetItem:
+            if align == Qt.AlignmentFlag.AlignRight:
+                item = _NumericItem(text, sort_key)
+            else:
+                item = QTableWidgetItem(text)
             item.setTextAlignment(align | Qt.AlignmentFlag.AlignVCenter)
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             return item
@@ -148,81 +167,85 @@ class PortfolioTable(QTableWidget):
         self.setItem(row, COL_INDEX["ticker"], ticker_item)
 
         # ── Name
-        name = q.name if q else "—"
-        name_item = QTableWidgetItem(name)
+        name_item = QTableWidgetItem(q.name if q else "—")
         name_item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         name_item.setFlags(name_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        name_item.setForeground(QColor(COLOR_TEXT_SECONDARY))
+        name_item.setForeground(QColor(t.text_secondary))
         self.setItem(row, COL_INDEX["name"], name_item)
 
-        # ── Exchange suffix
+        # ── Exchange
         exch_item = QTableWidgetItem(p.exchange_suffix or "US")
         exch_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
         exch_item.setFlags(exch_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.setItem(row, COL_INDEX["exchange"], exch_item)
 
-        # ── Quantity
-        self.setItem(row, COL_INDEX["quantity"], cell(f"{p.quantity:,.4g}", p.quantity))
+        # ── Quantity  (currency-neutral → raw value as sort key)
+        self.setItem(row, COL_INDEX["quantity"],
+                     cell(f"{p.quantity:,.4g}", p.quantity))
 
-        # ── Avg Buy Price
-        self.setItem(row, COL_INDEX["avg_buy"], cell(_fmt(p.avg_buy_price, p.currency), p.avg_buy_price))
+        # ── Avg Buy  (normalised to display_ccy for sorting)
+        self.setItem(row, COL_INDEX["avg_buy"],
+                     cell(_fmt(p.avg_buy_price, p.currency), p.avg_buy_price * pos_rate))
 
-        # ── Current Price
-        curr_price_txt = _fmt(m.current_price, ccy) if has_data else "—"
-        self.setItem(row, COL_INDEX["curr_price"], cell(curr_price_txt, m.current_price))
+        # ── Current Price  (normalised)
+        self.setItem(row, COL_INDEX["curr_price"],
+                     cell(_fmt(m.current_price, ccy) if has_data else "—",
+                          m.current_price * rate))
 
-        # ── Total Value
-        self.setItem(row, COL_INDEX["total_value"], cell(_fmt(m.total_value, ccy), m.total_value))
+        # ── Total Value  (normalised)
+        self.setItem(row, COL_INDEX["total_value"],
+                     cell(_fmt(m.total_value, ccy), m.total_value * rate))
 
-        # ── Cost
-        self.setItem(row, COL_INDEX["cost"], cell(_fmt(m.total_cost, p.currency), m.total_cost))
+        # ── Cost  (normalised using position's native currency rate)
+        self.setItem(row, COL_INDEX["cost"],
+                     cell(_fmt(m.total_cost, p.currency), m.total_cost * pos_rate))
 
-        # ── P&L
+        # ── P&L  (normalised)
         pnl = m.unrealized_pnl
-        pnl_item = cell(_fmt(pnl, ccy, signed=True) if has_data else "—", pnl)
-        pnl_color = QColor(COLOR_PROFIT) if pnl >= 0 else QColor(COLOR_LOSS)
+        pnl_color = QColor(t.profit) if pnl >= 0 else QColor(t.loss)
+        pnl_item = cell(_fmt(pnl, ccy, signed=True) if has_data else "—", pnl * rate)
         if has_data:
             pnl_item.setForeground(pnl_color)
         self.setItem(row, COL_INDEX["pnl"], pnl_item)
 
-        # ── P&L %
+        # ── P&L %  (currency-neutral → raw pct)
         pnl_pct = m.unrealized_pnl_pct
         pnl_pct_item = cell(_pct(pnl_pct, signed=True) if has_data else "—", pnl_pct)
         if has_data:
             pnl_pct_item.setForeground(pnl_color)
         self.setItem(row, COL_INDEX["pnl_pct"], pnl_pct_item)
 
-        # ── Day Change
+        # ── Day Change  (normalised)
         day_chg = m.day_change_value
-        day_chg_item = cell(_fmt(day_chg, ccy, signed=True) if has_data else "—", day_chg)
-        day_color = QColor(COLOR_PROFIT) if day_chg >= 0 else QColor(COLOR_LOSS)
+        day_color = QColor(t.profit) if day_chg >= 0 else QColor(t.loss)
+        day_chg_item = cell(_fmt(day_chg, ccy, signed=True) if has_data else "—", day_chg * rate)
         if has_data:
             day_chg_item.setForeground(day_color)
         self.setItem(row, COL_INDEX["day_chg"], day_chg_item)
 
-        # ── Day Change %
+        # ── Day Change %  (currency-neutral → raw pct)
         day_pct = m.day_change_pct
         day_pct_item = cell(_pct(day_pct, signed=True) if has_data else "—", day_pct)
         if has_data:
             day_pct_item.setForeground(day_color)
         self.setItem(row, COL_INDEX["day_chg_pct"], day_pct_item)
 
-        # ── Currency
+        # ── Currency label
         ccy_item = QTableWidgetItem(ccy)
         ccy_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
         ccy_item.setFlags(ccy_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.setItem(row, COL_INDEX["currency"], ccy_item)
 
-        # Row background tint (subtle)
+        # Row background tint
         if has_data:
-            bg = QColor(COLOR_PROFIT_BG) if pnl >= 0 else QColor(COLOR_LOSS_BG)
+            bg = QColor(t.profit_bg) if pnl >= 0 else QColor(t.loss_bg)
             bg.setAlpha(60)
             for col in range(self.columnCount()):
                 item = self.item(row, col)
                 if item:
                     item.setBackground(bg)
 
-        # Store position id in user data on ticker item
+        # Store position id for context menu
         ticker_item.setData(Qt.ItemDataRole.UserRole, p.id)
 
     # ------------------------------------------------------------------

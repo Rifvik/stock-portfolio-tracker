@@ -8,12 +8,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QFont
 
 from app.models import PortfolioSummary
-from app.gui.styles import (
-    COLOR_BG_MID, COLOR_BORDER, COLOR_ACCENT,
-    COLOR_PROFIT, COLOR_LOSS, COLOR_NEUTRAL,
-    COLOR_TEXT_PRIMARY, COLOR_TEXT_SECONDARY,
-    COLOR_BG_LIGHT, COLOR_BG_DARK,
-)
+from app.gui.styles import get_theme, THEMES, set_current_theme, get_stylesheet
 
 CURRENCY_SYMBOLS = {"USD": "$", "SGD": "S$", "INR": "₹"}
 SUPPORTED_CURRENCIES = ["USD", "SGD", "INR"]
@@ -38,10 +33,11 @@ class KPICard(QFrame):
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
         self.setFrameShape(QFrame.StyledPanel)
+        t = get_theme()
         self.setStyleSheet(f"""
             KPICard {{
-                background-color: {COLOR_BG_MID};
-                border: 1px solid {COLOR_BORDER};
+                background-color: {t.bg_mid};
+                border: 1px solid {t.border};
                 border-radius: 10px;
             }}
         """)
@@ -52,7 +48,7 @@ class KPICard(QFrame):
 
         self._title_label = QLabel(title)
         self._title_label.setStyleSheet(f"""
-            color: {COLOR_TEXT_SECONDARY};
+            color: {t.text_secondary};
             font-size: 11px;
             font-weight: 600;
             text-transform: uppercase;
@@ -65,18 +61,22 @@ class KPICard(QFrame):
         font.setPointSize(22)
         font.setWeight(QFont.Weight.Bold)
         self._value_label.setFont(font)
-        self._value_label.setStyleSheet(f"color: {COLOR_TEXT_PRIMARY};")
+        self._value_label.setStyleSheet(f"color: {t.text_primary};")
         layout.addWidget(self._value_label)
 
         self._sub_label = QLabel("")
-        self._sub_label.setStyleSheet(f"color: {COLOR_TEXT_SECONDARY}; font-size: 12px;")
+        self._sub_label.setStyleSheet(f"color: {t.text_secondary}; font-size: 12px;")
         layout.addWidget(self._sub_label)
 
-    def set_value(self, value: str, color: str = COLOR_TEXT_PRIMARY):
+    def set_value(self, value: str, color: str = None):
+        if color is None:
+            color = get_theme().text_primary
         self._value_label.setText(value)
         self._value_label.setStyleSheet(f"color: {color};")
 
-    def set_sub(self, sub: str, color: str = COLOR_TEXT_SECONDARY):
+    def set_sub(self, sub: str, color: str = None):
+        if color is None:
+            color = get_theme().text_secondary
         self._sub_label.setText(sub)
         self._sub_label.setStyleSheet(f"color: {color}; font-size: 12px;")
 
@@ -88,10 +88,11 @@ class SummaryBar(QWidget):
     """
     Horizontal KPI banner with four cards:
         Portfolio Value | Total P&L | Daily P&L | Positions
-    Also contains the currency selector combo.
+    Also contains the currency and theme selectors.
     """
 
-    currency_changed = Signal(str)   # Emitted when user changes display currency
+    currency_changed = Signal(str)
+    theme_changed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -112,22 +113,25 @@ class SummaryBar(QWidget):
         for card in (self._card_value, self._card_pnl, self._card_daily, self._card_count):
             outer.addWidget(card, stretch=1)
 
-        # Currency selector (right side)
+        # Controls (right side)
         right_panel = QWidget()
         right_panel.setFixedWidth(160)
         rl = QVBoxLayout(right_panel)
         rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(4)
+        rl.setSpacing(8)
 
-        lbl = QLabel("Display Currency")
-        lbl.setStyleSheet(f"""
-            color: {COLOR_TEXT_SECONDARY};
+        t = get_theme()
+
+        # Currency label
+        lbl_ccy = QLabel("Display Currency")
+        lbl_ccy.setStyleSheet(f"""
+            color: {t.text_secondary};
             font-size: 11px;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.8px;
         """)
-        rl.addWidget(lbl)
+        rl.addWidget(lbl_ccy)
 
         self._currency_combo = QComboBox()
         self._currency_combo.addItems(SUPPORTED_CURRENCIES)
@@ -135,24 +139,59 @@ class SummaryBar(QWidget):
         self._currency_combo.currentTextChanged.connect(self._on_currency_changed)
         self._currency_combo.setStyleSheet(f"""
             QComboBox {{
-                background-color: {COLOR_BG_DARK};
-                border: 1px solid {COLOR_ACCENT};
+                background-color: {t.bg_dark};
+                border: 1px solid {t.accent};
                 border-radius: 6px;
-                padding: 8px 12px;
-                color: {COLOR_ACCENT};
+                padding: 4px 8px;
+                color: {t.accent};
                 font-weight: 700;
-                font-size: 14px;
+                font-size: 12px;
             }}
             QComboBox QAbstractItemView {{
-                background: {COLOR_BG_MID};
-                selection-background-color: {COLOR_BG_LIGHT};
-                color: {COLOR_TEXT_PRIMARY};
+                background: {t.bg_mid};
+                selection-background-color: {t.bg_light};
+                color: {t.text_primary};
             }}
         """)
         rl.addWidget(self._currency_combo)
-        rl.addStretch()
 
+        # Theme label
+        lbl_theme = QLabel("Theme")
+        lbl_theme.setStyleSheet(f"""
+            color: {t.text_secondary};
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        """)
+        rl.addWidget(lbl_theme)
+
+        self._theme_combo = QComboBox()
+        self._theme_combo.addItems(list(THEMES.keys()))
+        self._theme_combo.setCurrentText("Default (Navy Emerald)")
+        self._theme_combo.currentTextChanged.connect(self._on_theme_changed)
+        self._theme_combo.setStyleSheet(f"""
+            QComboBox {{
+                background-color: {t.bg_dark};
+                border: 1px solid {t.border};
+                border-radius: 6px;
+                padding: 4px 8px;
+                color: {t.text_primary};
+                font-size: 11px;
+            }}
+            QComboBox QAbstractItemView {{
+                background: {t.bg_mid};
+                selection-background-color: {t.bg_light};
+                color: {t.text_primary};
+            }}
+        """)
+        rl.addWidget(self._theme_combo)
+
+        rl.addStretch()
         outer.addWidget(right_panel)
+
+    def _on_theme_changed(self, theme_name: str):
+        self.theme_changed.emit(theme_name)
 
     def _on_currency_changed(self, currency: str):
         self._display_currency = currency
@@ -160,8 +199,8 @@ class SummaryBar(QWidget):
 
     def update_summary(self, summary: PortfolioSummary):
         """Refresh all KPI cards with the latest summary data."""
+        t = get_theme()
         ccy = summary.display_currency
-        sym = CURRENCY_SYMBOLS.get(ccy, ccy + " ")
 
         # Portfolio Value
         self._card_value.set_title(f"Portfolio Value ({ccy})")
@@ -169,7 +208,7 @@ class SummaryBar(QWidget):
         self._card_value.set_sub(f"Cost: {_fmt_currency(summary.total_cost_display, ccy)}")
 
         # Total P&L
-        pnl_color = COLOR_PROFIT if summary.total_pnl_display >= 0 else COLOR_LOSS
+        pnl_color = t.profit if summary.total_pnl_display >= 0 else t.loss
         pnl_sign = _sign(summary.total_pnl_display)
         self._card_pnl.set_value(
             f"{pnl_sign}{_fmt_currency(summary.total_pnl_display, ccy)}",
@@ -181,17 +220,17 @@ class SummaryBar(QWidget):
         )
 
         # Daily P&L
-        daily_color = COLOR_PROFIT if summary.daily_pnl_display >= 0 else COLOR_LOSS
+        daily_color = t.profit if summary.daily_pnl_display >= 0 else t.loss
         daily_sign = _sign(summary.daily_pnl_display)
         self._card_daily.set_value(
             f"{daily_sign}{_fmt_currency(summary.daily_pnl_display, ccy)}",
             color=daily_color,
         )
-        self._card_daily.set_sub("Today", color=COLOR_TEXT_SECONDARY)
+        self._card_daily.set_sub("Today", color=t.text_secondary)
 
         # Positions count
         cached_note = " ⚠ cached" if summary.has_cached_data else ""
-        self._card_count.set_value(str(summary.position_count), color=COLOR_ACCENT)
+        self._card_count.set_value(str(summary.position_count), color=t.accent)
         self._card_count.set_sub(f"Holdings{cached_note}")
 
     def reset(self):
@@ -203,3 +242,53 @@ class SummaryBar(QWidget):
     @property
     def current_currency(self) -> str:
         return self._currency_combo.currentText()
+
+    def apply_theme(self):
+        """Re-apply the current theme to all manually-styled widgets."""
+        t = get_theme()
+        for card in (self._card_value, self._card_pnl, self._card_daily, self._card_count):
+            card.setStyleSheet(f"""
+                KPICard {{
+                    background-color: {t.bg_mid};
+                    border: 1px solid {t.border};
+                    border-radius: 10px;
+                }}
+            """)
+            card._title_label.setStyleSheet(
+                f"color: {t.text_secondary}; font-size: 11px; font-weight: 600; "
+                f"text-transform: uppercase; letter-spacing: 0.8px;"
+            )
+            card._value_label.setStyleSheet(f"color: {t.text_primary};")
+            card._sub_label.setStyleSheet(f"color: {t.text_secondary}; font-size: 12px;")
+
+        self._currency_combo.setStyleSheet(f"""
+            QComboBox {{
+                background-color: {t.bg_dark};
+                border: 1px solid {t.accent};
+                border-radius: 6px;
+                padding: 4px 8px;
+                color: {t.accent};
+                font-weight: 700;
+                font-size: 12px;
+            }}
+            QComboBox QAbstractItemView {{
+                background: {t.bg_mid};
+                selection-background-color: {t.bg_light};
+                color: {t.text_primary};
+            }}
+        """)
+        self._theme_combo.setStyleSheet(f"""
+            QComboBox {{
+                background-color: {t.bg_dark};
+                border: 1px solid {t.border};
+                border-radius: 6px;
+                padding: 4px 8px;
+                color: {t.text_primary};
+                font-size: 11px;
+            }}
+            QComboBox QAbstractItemView {{
+                background: {t.bg_mid};
+                selection-background-color: {t.bg_light};
+                color: {t.text_primary};
+            }}
+        """)

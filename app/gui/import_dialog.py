@@ -13,10 +13,7 @@ from PySide6.QtWidgets import (
 
 from app.models import Position
 from app.importer import parse_portfolio_file
-from app.gui.styles import (
-    COLOR_TEXT_PRIMARY, COLOR_TEXT_SECONDARY, COLOR_BORDER,
-    COLOR_PROFIT, COLOR_LOSS, COLOR_ACCENT, COLOR_BG_MID,
-)
+from app.gui.styles import get_theme, THEMES, set_current_theme, get_stylesheet
 
 COLUMNS = ["Symbol", "Exchange Suffix", "Quantity", "Avg Buy Price", "Currency", "Purchase Date", "Notes"]
 
@@ -39,12 +36,12 @@ class ImportDialog(QDialog):
 
         # Title
         title = QLabel("Import Portfolio from CSV / Excel")
-        title.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {COLOR_TEXT_PRIMARY};")
+        title.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {get_theme().text_primary};")
         root.addWidget(title)
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {COLOR_BORDER};")
+        sep.setStyleSheet(f"color: {get_theme().border};")
         root.addWidget(sep)
 
         # File selection box
@@ -53,7 +50,7 @@ class ImportDialog(QDialog):
         fb_layout.setSpacing(12)
 
         self._path_label = QLabel("No file selected (.csv, .xlsx, .xls)")
-        self._path_label.setStyleSheet(f"color: {COLOR_TEXT_SECONDARY}; font-style: italic;")
+        self._path_label.setStyleSheet(f"color: {get_theme().text_secondary}; font-style: italic;")
         fb_layout.addWidget(self._path_label, stretch=1)
 
         self._browse_btn = QPushButton("Browse File…")
@@ -74,7 +71,7 @@ class ImportDialog(QDialog):
         pb_layout.addWidget(self._table)
 
         self._status_label = QLabel("Select a CSV or Excel file to preview entries.")
-        self._status_label.setStyleSheet(f"color: {COLOR_TEXT_SECONDARY}; font-size: 12px;")
+        self._status_label.setStyleSheet(f"color: {get_theme().text_secondary}; font-size: 12px;")
         pb_layout.addWidget(self._status_label)
 
         root.addWidget(preview_box, stretch=1)
@@ -104,7 +101,7 @@ class ImportDialog(QDialog):
             return
 
         self._path_label.setText(file_path)
-        self._path_label.setStyleSheet(f"color: {COLOR_TEXT_PRIMARY}; font-style: normal;")
+        self._path_label.setStyleSheet(f"color: {get_theme().text_primary}; font-style: normal;")
 
         positions, errors = parse_portfolio_file(file_path)
         self._parsed_positions = positions
@@ -116,12 +113,12 @@ class ImportDialog(QDialog):
             if errors:
                 msg += f" ({len(errors)} row(s) skipped due to errors)."
             self._status_label.setText(msg)
-            self._status_label.setStyleSheet(f"color: {COLOR_PROFIT}; font-weight: 600;")
+            self._status_label.setStyleSheet(f"color: {get_theme().profit}; font-weight: 600;")
         else:
             self._import_btn.setEnabled(False)
             err_msg = errors[0] if errors else "No valid position records found."
             self._status_label.setText(f"✘ {err_msg}")
-            self._status_label.setStyleSheet(f"color: {COLOR_LOSS}; font-weight: 600;")
+            self._status_label.setStyleSheet(f"color: {get_theme().loss}; font-weight: 600;")
 
     def _populate_table(self, positions: List[Position]):
         self._table.setRowCount(0)

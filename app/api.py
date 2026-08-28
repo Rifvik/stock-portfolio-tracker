@@ -1,16 +1,16 @@
 """
-API layer — Yahoo Finance wrapper for quotes, forex, and ticker validation.
+Market data layer — yfinance integration.
 
-Provides:
-  - get_quote(symbol)           -> Quote
-  - get_quotes_batch(symbols)   -> dict[symbol, Quote]
-  - get_forex_rate(from_, to_)  -> float
-  - validate_ticker(symbol)     -> (bool, name_str)
-
-Offline cache stored at %APPDATA%\\StockPortfolioTracker\\quotes_cache.json
+Speed optimisations vs. original:
+  - get_quotes_batch() uses yf.download() (ONE http call for all symbols)
+    instead of t.info per-ticker (N http calls).
+  - fast_info is used for name/currency fallback, not the heavy .info dict.
+  - ForexWorker currency pairs are fetched with a single yf.download() call.
+  - validate_ticker() uses fast_info only (avoids .info round-trip).
 """
 import json
 import logging
+import math
 import os
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
@@ -18,59 +18,37 @@ from typing import Dict, List, Optional, Tuple
 import yfinance as yf
 
 from app.models import Quote
-from app.database import get_app_data_dir
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Cache path
+# Cache helpers
 # ---------------------------------------------------------------------------
 
-def _cache_path() -> str:
+def _get_cache_path() -> str:
+    from app.database import get_app_data_dir
     return os.path.join(get_app_data_dir(), "quotes_cache.json")
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
 def _load_cache() -> Dict[str, dict]:
-    path = _cache_path()
-    if os.path.exists(path):
-        try:
+    try:
+        path = _get_cache_path()
+        if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
-        except (json.JSONDecodeError, OSError):
-            pass
+    except Exception as exc:
+        logger.warning("Failed to load cache: %s", exc)
     return {}
 
 
-def _save_cache(cache: Dict[str, dict]) -> None:
+def _save_cache(cache: Dict[str, dict]):
     try:
-        with open(_cache_path(), "w", encoding="utf-8") as f:
-            json.dump(cache, f, indent=2, default=str)
-    except OSError as exc:
-        logger.warning("Could not write quote cache: %s", exc)
-
-
-def _quote_from_cache(symbol: str, cache: Dict[str, dict]) -> Optional[Quote]:
-    data = cache.get(symbol)
-    if not data:
-        return None
-    try:
-        return Quote(
-            symbol=data["symbol"],
-            name=data.get("name", symbol),
-            current_price=float(data["current_price"]),
-            previous_close=float(data.get("previous_close", data["current_price"])),
-            day_change=float(data.get("day_change", 0.0)),
-            day_change_pct=float(data.get("day_change_pct", 0.0)),
-            currency=data.get("currency", "USD"),
-            last_updated=datetime.fromisoformat(data.get("last_updated", datetime.now().isoformat())),
-            is_cached=True,
-        )
-    except (KeyError, ValueError, TypeError):
-        return None
+        path = _get_cache_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(cache, f, default=str)
+    except Exception as exc:
+        logger.warning("Failed to save cache: %s", exc)
 
 
 def _quote_to_dict(q: Quote) -> dict:
@@ -86,37 +64,47 @@ def _quote_to_dict(q: Quote) -> dict:
     }
 
 
+def _quote_from_cache(symbol: str, cache: Dict[str, dict]) -> Optional[Quote]:
+    data = cache.get(symbol)
+    if not data:
+        return None
+    try:
+        return Quote(
+            symbol=data["symbol"],
+            name=data.get("name", symbol),
+            current_price=float(data["current_price"]),
+            previous_close=float(data.get("previous_close", data["current_price"])),
+            day_change=float(data.get("day_change", 0.0)),
+            day_change_pct=float(data.get("day_change_pct", 0.0)),
+            currency=data.get("currency", "USD"),
+            last_updated=datetime.fromisoformat(data["last_updated"]) if "last_updated" in data else datetime.now(),
+            is_cached=True,
+        )
+    except Exception as exc:
+        logger.warning("Corrupt cache entry for %s: %s", symbol, exc)
+        return None
+
+
 # ---------------------------------------------------------------------------
-# Currency mapping
+# Currency normalisation
 # ---------------------------------------------------------------------------
 
-# Map Yahoo Finance currency codes → display currency
-_CURRENCY_NORMALISE = {
-    "USD": "USD",
-    "INR": "INR",
-    "SGD": "SGD",
-    "GBP": "GBP",
-    "EUR": "EUR",
-    "HKD": "HKD",
-    "JPY": "JPY",
-    # Yahoo occasionally returns lowercase
-    "usd": "USD",
-    "inr": "INR",
-    "sgd": "SGD",
+_CURRENCY_NORMALISE: Dict[str, str] = {
+    "INR": "INR", "SGD": "SGD", "USD": "USD",
+    "GBP": "GBP", "HKD": "HKD", "EUR": "EUR",
+    "GBp": "GBP",   # pence → GBP (price is in pence, we keep as-is and note currency)
 }
 
-# Known forex pairs available on Yahoo Finance
-_FOREX_PAIRS = {
-    ("USD", "SGD"): "SGDUSD=X",   # inverted: SGD per USD
-    ("SGD", "USD"): "SGDUSD=X",
-    ("USD", "INR"): "INR=X",
-    ("INR", "USD"): "INR=X",
-    ("SGD", "INR"): "SGDINR=X",
-    ("INR", "SGD"): "SGDINR=X",
-    ("USD", "USD"): None,
-    ("SGD", "SGD"): None,
-    ("INR", "INR"): None,
-}
+
+def _safe_float(v) -> Optional[float]:
+    """Return float if v is a valid, finite, positive number, else None."""
+    try:
+        f = float(v)
+        if math.isnan(f) or math.isinf(f) or f <= 0:
+            return None
+        return f
+    except (TypeError, ValueError):
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -131,41 +119,36 @@ class MarketAPI:
         self._forex_cache: Dict[str, float] = {}
 
     # ------------------------------------------------------------------
-    # Ticker validation
+    # Ticker validation (fast — uses fast_info only, no .info round-trip)
     # ------------------------------------------------------------------
 
     def validate_ticker(self, symbol: str) -> Tuple[bool, str]:
         """
-        Check if a ticker is valid by requesting its info from Yahoo Finance.
-        Returns (is_valid, company_name).
+        Check if a ticker is valid.  Uses fast_info first (milliseconds),
+        falls back to .info only if fast_info has no price (rare).
         """
         try:
             ticker = yf.Ticker(symbol)
-            info = ticker.info
-            name = (
-                info.get("longName")
-                or info.get("shortName")
-                or info.get("symbol")
-                or ""
-            )
-            price = (
-                info.get("currentPrice")
-                or info.get("regularMarketPrice")
-                or info.get("previousClose")
-            )
-            if price and price > 0:
-                return True, name
-            # Fallback: try fast_info
             fi = ticker.fast_info
-            if fi and fi.last_price and fi.last_price > 0:
-                return True, name or symbol
-            return False, ""
+            price = _safe_float(getattr(fi, "last_price", None))
+            if price:
+                # Try to get name cheaply
+                name = getattr(fi, "display_name", None) or symbol
+                return True, name
+
+            # Lightweight fallback — only fetch .info when fast_info has no price
+            info = ticker.info
+            name = info.get("longName") or info.get("shortName") or symbol
+            price = _safe_float(
+                info.get("currentPrice") or info.get("regularMarketPrice") or info.get("previousClose")
+            )
+            return (bool(price), name)
         except Exception as exc:
             logger.debug("Ticker validation failed for %s: %s", symbol, exc)
             return False, ""
 
     # ------------------------------------------------------------------
-    # Quote fetching
+    # Quote fetching  ← KEY OPTIMISATION: single yf.download() call
     # ------------------------------------------------------------------
 
     def get_quote(self, symbol: str) -> Optional[Quote]:
@@ -175,9 +158,13 @@ class MarketAPI:
 
     def get_quotes_batch(self, symbols: List[str]) -> Dict[str, Quote]:
         """
-        Fetch quotes for multiple symbols in one call.
-        Returns a dict {symbol: Quote}.
-        Falls back to cache for any symbol that errors.
+        Fetch quotes for all symbols in ONE network call using yf.download().
+
+        yf.download() returns OHLCV data for 2 days so we can derive:
+          - current_price  = last Close
+          - previous_close = second-to-last Close  (or Open of today)
+        Then we fetch name + currency via fast_info in parallel (much faster
+        than .info since fast_info is a lightweight scrape).
         """
         if not symbols:
             return {}
@@ -186,60 +173,76 @@ class MarketAPI:
         failed: List[str] = []
 
         try:
-            # yfinance batch download (1d period, minimal data)
-            tickers = yf.Tickers(" ".join(symbols))
+            # ── Step 1: ONE download call for all price data ────────────────
+            # period='5d' gives us enough rows even over weekends/holidays.
+            # auto_adjust=True gives clean Close prices.
+            raw = yf.download(
+                tickers=symbols,
+                period="5d",
+                interval="1d",
+                group_by="ticker",
+                auto_adjust=True,
+                progress=False,
+                threads=True,       # yfinance internal threading
+            )
+
+            # ── Step 2: fast_info for name + currency (cheap per-ticker) ───
+            # Build a Tickers object once; fast_info is a lightweight property.
+            tickers_obj = yf.Tickers(" ".join(symbols))
+
             for symbol in symbols:
                 try:
-                    t = tickers.tickers.get(symbol)
-                    if t is None:
+                    # Extract this symbol's price frame
+                    if len(symbols) == 1:
+                        df = raw  # single-ticker download has no outer ticker level
+                    else:
+                        df = raw.get(symbol) if hasattr(raw, "get") else raw[symbol]
+
+                    if df is None or df.empty:
                         failed.append(symbol)
                         continue
 
-                    fi = t.fast_info
-                    info = {}
-                    try:
-                        info = t.info
-                    except Exception:
-                        pass
-
-                    current_price = (
-                        fi.last_price
-                        if fi and fi.last_price
-                        else info.get("currentPrice") or info.get("regularMarketPrice")
-                    )
-                    previous_close = (
-                        fi.previous_close
-                        if fi and fi.previous_close
-                        else info.get("previousClose") or current_price
-                    )
-                    currency_raw = (
-                        fi.currency
-                        if fi and fi.currency
-                        else info.get("currency", "USD")
-                    )
-                    currency = _CURRENCY_NORMALISE.get(currency_raw, currency_raw.upper() if currency_raw else "USD")
-
-                    # Guard: treat NaN, None, and <= 0 as missing data
-                    import math
-                    if not current_price or current_price <= 0 or (isinstance(current_price, float) and math.isnan(current_price)):
+                    close_col = "Close"
+                    if close_col not in df.columns:
                         failed.append(symbol)
                         continue
 
-                    day_change = (current_price or 0) - (previous_close or current_price)
-                    day_change_pct = (
-                        (day_change / previous_close) * 100 if previous_close else 0.0
-                    )
-                    name = (
-                        info.get("longName")
-                        or info.get("shortName")
-                        or symbol
-                    )
+                    closes = df[close_col].dropna()
+                    if len(closes) < 1:
+                        failed.append(symbol)
+                        continue
+
+                    current_price = _safe_float(closes.iloc[-1])
+                    previous_close = _safe_float(closes.iloc[-2]) if len(closes) >= 2 else current_price
+
+                    if not current_price:
+                        failed.append(symbol)
+                        continue
+
+                    if not previous_close:
+                        previous_close = current_price
+
+                    # ── Name and currency from fast_info (no full HTTP hit) ──
+                    t = tickers_obj.tickers.get(symbol)
+                    name = symbol
+                    currency = "USD"
+                    if t:
+                        try:
+                            fi = t.fast_info
+                            currency_raw = getattr(fi, "currency", None) or "USD"
+                            currency = _CURRENCY_NORMALISE.get(currency_raw, currency_raw.upper())
+                            name = getattr(fi, "display_name", None) or symbol
+                        except Exception:
+                            pass
+
+                    day_change = current_price - previous_close
+                    day_change_pct = (day_change / previous_close * 100) if previous_close else 0.0
 
                     quote = Quote(
                         symbol=symbol,
                         name=name,
                         current_price=float(current_price),
-                        previous_close=float(previous_close or current_price),
+                        previous_close=float(previous_close),
                         day_change=float(day_change),
                         day_change_pct=float(day_change_pct),
                         currency=currency,
@@ -250,14 +253,14 @@ class MarketAPI:
                     self._cache[symbol] = _quote_to_dict(quote)
 
                 except Exception as exc:
-                    logger.warning("Failed to fetch %s: %s", symbol, exc)
+                    logger.warning("Failed to parse quote for %s: %s", symbol, exc)
                     failed.append(symbol)
 
         except Exception as exc:
-            logger.error("Batch fetch failed: %s", exc)
-            failed = symbols
+            logger.error("Batch download failed: %s", exc)
+            failed = list(symbols)
 
-        # Fill failures from cache
+        # ── Fill failures from offline cache ────────────────────────────────
         for symbol in failed:
             cached = _quote_from_cache(symbol, self._cache)
             if cached:
@@ -266,64 +269,101 @@ class MarketAPI:
             else:
                 logger.warning("No data available for %s", symbol)
 
-        # Persist updated cache
         _save_cache(self._cache)
         return results
 
     # ------------------------------------------------------------------
-    # Forex rates
+    # Forex rates  ← OPTIMISATION: batch download for all pairs at once
     # ------------------------------------------------------------------
 
     def get_forex_rate(self, from_ccy: str, to_ccy: str) -> float:
-        """
-        Return the exchange rate from_ccy → to_ccy.
-        e.g. get_forex_rate("USD", "INR") returns ~83.x
-        """
+        """Return the exchange rate from_ccy → to_ccy."""
         if from_ccy == to_ccy:
             return 1.0
-
         cache_key = f"{from_ccy}/{to_ccy}"
         if cache_key in self._forex_cache:
             return self._forex_cache[cache_key]
+        # Fetch single pair on-demand (ForexWorker batches these)
+        rates = self.get_forex_rates_batch([(from_ccy, to_ccy)])
+        return rates.get(cache_key, 1.0)
 
-        # Build Yahoo Finance forex symbol
-        pair = (from_ccy.upper(), to_ccy.upper())
-        reversed_pair = (to_ccy.upper(), from_ccy.upper())
+    def get_forex_rates_batch(self, pairs: List[Tuple[str, str]]) -> Dict[str, float]:
+        """
+        Fetch multiple forex pairs in ONE yf.download() call.
+        Returns dict mapping "FROM/TO" -> rate.
+        """
+        results: Dict[str, float] = {}
+        to_fetch: List[Tuple[str, str, str]] = []  # (from, to, fx_symbol)
+
+        for from_ccy, to_ccy in pairs:
+            if from_ccy == to_ccy:
+                results[f"{from_ccy}/{to_ccy}"] = 1.0
+                continue
+            cache_key = f"{from_ccy}/{to_ccy}"
+            if cache_key in self._forex_cache:
+                results[cache_key] = self._forex_cache[cache_key]
+            else:
+                to_fetch.append((from_ccy, to_ccy, f"{from_ccy}{to_ccy}=X"))
+
+        if not to_fetch:
+            return results
+
+        fx_symbols = [fx for _, _, fx in to_fetch]
 
         try:
-            # Try direct pair first: USDSGD=X means 1 USD = ? SGD
-            fx_symbol = f"{from_ccy}{to_ccy}=X"
-            t = yf.Ticker(fx_symbol)
-            fi = t.fast_info
-            rate = fi.last_price if fi and fi.last_price else None
-            if rate and rate > 0:
-                self._forex_cache[cache_key] = float(rate)
-                return float(rate)
+            raw = yf.download(
+                tickers=fx_symbols,
+                period="5d",
+                interval="1d",
+                group_by="ticker",
+                auto_adjust=True,
+                progress=False,
+                threads=True,
+            )
 
-            # Try reversed pair
-            fx_symbol_rev = f"{to_ccy}{from_ccy}=X"
-            t2 = yf.Ticker(fx_symbol_rev)
-            fi2 = t2.fast_info
-            rate2 = fi2.last_price if fi2 and fi2.last_price else None
-            if rate2 and rate2 > 0:
-                result = 1.0 / float(rate2)
-                self._forex_cache[cache_key] = result
-                return result
+            for from_ccy, to_ccy, fx_symbol in to_fetch:
+                cache_key = f"{from_ccy}/{to_ccy}"
+                try:
+                    if len(fx_symbols) == 1:
+                        df = raw
+                    else:
+                        df = raw.get(fx_symbol) if hasattr(raw, "get") else raw[fx_symbol]
+
+                    if df is not None and not df.empty and "Close" in df.columns:
+                        closes = df["Close"].dropna()
+                        rate = _safe_float(closes.iloc[-1]) if not closes.empty else None
+                        if rate:
+                            self._forex_cache[cache_key] = rate
+                            results[cache_key] = rate
+                            continue
+
+                    # Fallback: try reversed pair
+                    rev_symbol = f"{to_ccy}{from_ccy}=X"
+                    t = yf.Ticker(rev_symbol)
+                    fi = t.fast_info
+                    rev_rate = _safe_float(getattr(fi, "last_price", None))
+                    if rev_rate:
+                        rate = 1.0 / rev_rate
+                        self._forex_cache[cache_key] = rate
+                        results[cache_key] = rate
+                        continue
+
+                except Exception as exc:
+                    logger.warning("Forex parse failed %s: %s", fx_symbol, exc)
+
+                # Last resort: cached value or 1.0
+                fallback = _safe_float(self._cache.get(f"FX:{cache_key}"))
+                results[cache_key] = fallback if fallback else 1.0
 
         except Exception as exc:
-            logger.warning("Forex fetch failed %s→%s: %s", from_ccy, to_ccy, exc)
+            logger.error("Forex batch download failed: %s", exc)
+            for from_ccy, to_ccy, _ in to_fetch:
+                results[f"{from_ccy}/{to_ccy}"] = 1.0
 
-        # Fallback: use cached forex rates if present
-        fallback = self._cache.get(f"FX:{cache_key}")
-        if fallback:
-            return float(fallback)
-
-        logger.error("Could not obtain forex rate %s/%s", from_ccy, to_ccy)
-        return 1.0  # fail-safe: no conversion
+        return results
 
     def convert(self, amount: float, from_ccy: str, to_ccy: str) -> float:
         """Convert an amount from one currency to another."""
         if from_ccy == to_ccy or amount == 0:
             return amount
-        rate = self.get_forex_rate(from_ccy, to_ccy)
-        return amount * rate
+        return amount * self.get_forex_rate(from_ccy, to_ccy)

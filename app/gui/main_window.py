@@ -23,7 +23,7 @@ from app.gui.summary_bar import SummaryBar
 from app.gui.portfolio_table import PortfolioTable
 from app.gui.add_edit_dialog import AddEditDialog
 from app.gui.import_dialog import ImportDialog
-from app.gui.styles import COLOR_WARN, COLOR_PROFIT, COLOR_LOSS, COLOR_ACCENT
+from app.gui.styles import get_theme, THEMES, set_current_theme, get_stylesheet
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,7 @@ class MainWindow(QMainWindow):
         # Summary bar
         self._summary_bar = SummaryBar()
         self._summary_bar.currency_changed.connect(self._on_currency_changed)
+        self._summary_bar.theme_changed.connect(self._on_theme_changed)
         layout.addWidget(self._summary_bar)
 
         # Separator
@@ -181,7 +182,7 @@ class MainWindow(QMainWindow):
         self._status_label = QLabel("Ready")
         self._last_refresh_label = QLabel("Never refreshed")
         self._offline_label = QLabel("")
-        self._offline_label.setStyleSheet(f"color: {COLOR_WARN}; font-weight: 600;")
+        self._offline_label.setStyleSheet(f"color: {get_theme().warn}; font-weight: 600;")
         self._progress = QProgressBar()
         self._progress.setFixedWidth(120)
         self._progress.setVisible(False)
@@ -207,7 +208,7 @@ class MainWindow(QMainWindow):
             PositionMetrics(p, self._quotes.get(p.full_symbol))
             for p in self._positions
         ]
-        self._table.populate(metrics)
+        self._table.populate(metrics, self._get_rate, self._display_currency)
 
     # ------------------------------------------------------------------
     # Summary calculation
@@ -409,8 +410,17 @@ class MainWindow(QMainWindow):
     # Currency toggle
     # ------------------------------------------------------------------
 
+    def _on_theme_changed(self, theme_name: str):
+        from app.gui.styles import set_current_theme, get_stylesheet
+        set_current_theme(theme_name)
+        self.setStyleSheet(get_stylesheet())
+        self._summary_bar.apply_theme()
+        self._rebuild_table()
+        self._update_summary()
+
     def _on_currency_changed(self, currency: str):
         self._display_currency = currency
+        self._rebuild_table()
         self._update_summary()
 
     # ------------------------------------------------------------------

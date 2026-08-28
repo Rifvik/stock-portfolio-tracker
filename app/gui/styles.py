@@ -1,181 +1,248 @@
 """
-Qt stylesheet — dark navy theme with emerald/teal accents.
+Qt stylesheet — dynamic themes system.
 """
+from dataclasses import dataclass
 
-# ---------------------------------------------------------------------------
-# Colour palette
-# ---------------------------------------------------------------------------
-COLOR_BG_DARK      = "#0D1117"   # deepest background
-COLOR_BG_MID       = "#161B22"   # card / panel background
-COLOR_BG_LIGHT     = "#21262D"   # input / table row
-COLOR_BG_HOVER     = "#2D333B"   # hover state
-COLOR_BORDER       = "#30363D"   # subtle border
-COLOR_ACCENT       = "#00C896"   # emerald-teal accent
-COLOR_ACCENT_HOVER = "#00A87E"
-COLOR_ACCENT_DIM   = "#0D3A2A"   # muted accent background
-COLOR_TEXT_PRIMARY = "#E6EDF3"
-COLOR_TEXT_SECONDARY = "#8B949E"
-COLOR_TEXT_MUTED   = "#484F58"
-COLOR_PROFIT       = "#2EA043"   # green for gains
-COLOR_PROFIT_BG    = "#0D2B18"
-COLOR_LOSS         = "#F85149"   # red for losses
-COLOR_LOSS_BG      = "#2D1117"
-COLOR_NEUTRAL      = "#8B949E"
-COLOR_WARN         = "#D29922"
-COLOR_WARN_BG      = "#2B2007"
-COLOR_HEADER_BG    = "#0D1117"
+@dataclass
+class Theme:
+    name: str
+    bg_dark: str
+    bg_mid: str
+    bg_light: str
+    bg_hover: str
+    border: str
+    accent: str
+    accent_hover: str
+    accent_dim: str
+    text_primary: str
+    text_secondary: str
+    text_muted: str
+    profit: str
+    profit_bg: str
+    loss: str
+    loss_bg: str
+    neutral: str
+    warn: str
+    warn_bg: str
+    header_bg: str
 
+THEMES = {
+    "Default (Navy Emerald)": Theme(
+        name="Default (Navy Emerald)",
+        bg_dark="#0D1117", bg_mid="#161B22", bg_light="#21262D", bg_hover="#2D333B", border="#30363D",
+        accent="#00C896", accent_hover="#00A87E", accent_dim="#0D3A2A",
+        text_primary="#E6EDF3", text_secondary="#8B949E", text_muted="#484F58",
+        profit="#2EA043", profit_bg="#0D2B18", loss="#F85149", loss_bg="#2D1117",
+        neutral="#8B949E", warn="#D29922", warn_bg="#2B2007", header_bg="#0D1117"
+    ),
+    "Bloomberg Amber": Theme(
+        name="Bloomberg Amber",
+        bg_dark="#121214", bg_mid="#1A1A1E", bg_light="#222227", bg_hover="#2E2E36", border="#383840",
+        accent="#FF9900", accent_hover="#E68A00", accent_dim="#332400",
+        text_primary="#FFFFFF", text_secondary="#A0A0A5", text_muted="#66666A",
+        profit="#00FF00", profit_bg="#003300", loss="#FF0033", loss_bg="#33000A",
+        neutral="#A0A0A5", warn="#FF9900", warn_bg="#332400", header_bg="#121214"
+    ),
+    "Nordic Slate": Theme(
+        name="Nordic Slate",
+        bg_dark="#1E222A", bg_mid="#282C34", bg_light="#3B4048", bg_hover="#4C566A", border="#3B4252",
+        accent="#88C0D0", accent_hover="#81A1C1", accent_dim="#2E3C43",
+        text_primary="#ECEFF4", text_secondary="#D8DEE9", text_muted="#4C566A",
+        profit="#8FBCBB", profit_bg="#273A3C", loss="#BF616A", loss_bg="#3A2127",
+        neutral="#D8DEE9", warn="#EBCB8B", warn_bg="#433621", header_bg="#1E222A"
+    ),
+    "Tokyo Cyber": Theme(
+        name="Tokyo Cyber",
+        bg_dark="#0D1117", bg_mid="#161B22", bg_light="#21262D", bg_hover="#2D333B", border="#30363D",
+        accent="#A371F7", accent_hover="#D2A8FF", accent_dim="#291A40",
+        text_primary="#C9D1D9", text_secondary="#8B949E", text_muted="#484F58",
+        profit="#3FB950", profit_bg="#12341A", loss="#FF7B72", loss_bg="#3A1D1E",
+        neutral="#8B949E", warn="#D2A8FF", warn_bg="#291A40", header_bg="#0D1117"
+    ),
+    "Institutional Light": Theme(
+        name="Institutional Light",
+        bg_dark="#F4F6F8", bg_mid="#FFFFFF", bg_light="#F9FAFB", bg_hover="#EDF2F7", border="#E2E8F0",
+        accent="#2563EB", accent_hover="#1D4ED8", accent_dim="#DBEAFE",
+        text_primary="#1E293B", text_secondary="#64748B", text_muted="#94A3B8",
+        profit="#16A34A", profit_bg="#DCFCE7", loss="#DC2626", loss_bg="#FEE2E2",
+        neutral="#64748B", warn="#D97706", warn_bg="#FEF3C7", header_bg="#F4F6F8"
+    ),
+    "Forest Alpha": Theme(
+        name="Forest Alpha",
+        bg_dark="#0A120D", bg_mid="#111D15", bg_light="#1A2A1E", bg_hover="#25382B", border="#2E4234",
+        accent="#F59E0B", accent_hover="#D97706", accent_dim="#332400",
+        text_primary="#F9FAFB", text_secondary="#9CA3AF", text_muted="#4B5563",
+        profit="#10B981", profit_bg="#063124", loss="#EF4444", loss_bg="#421313",
+        neutral="#9CA3AF", warn="#F59E0B", warn_bg="#332400", header_bg="#0A120D"
+    ),
+}
 
-MAIN_STYLESHEET = f"""
+CURRENT_THEME = THEMES["Default (Navy Emerald)"]
+
+def get_theme(name: str = None) -> Theme:
+    if name and name in THEMES:
+        return THEMES[name]
+    return CURRENT_THEME
+
+def set_current_theme(name: str):
+    global CURRENT_THEME
+    if name in THEMES:
+        CURRENT_THEME = THEMES[name]
+
+def get_stylesheet(theme_name: str = None) -> str:
+    t = get_theme(theme_name)
+    return f"""
 /* ===== Global ===================================================== */
 QWidget {{
-    background-color: {COLOR_BG_DARK};
-    color: {COLOR_TEXT_PRIMARY};
+    background-color: {t.bg_dark};
+    color: {t.text_primary};
     font-family: "Segoe UI", "Inter", "Arial", sans-serif;
     font-size: 13px;
 }}
 
 QMainWindow::separator {{
-    background: {COLOR_BORDER};
+    background: {t.border};
     width: 1px;
     height: 1px;
 }}
 
 /* ===== Menu Bar =================================================== */
 QMenuBar {{
-    background-color: {COLOR_BG_MID};
-    border-bottom: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_mid};
+    border-bottom: 1px solid {t.border};
     padding: 2px;
 }}
 QMenuBar::item {{
+    padding: 4px 10px;
     background: transparent;
-    padding: 4px 12px;
     border-radius: 4px;
 }}
 QMenuBar::item:selected {{
-    background-color: {COLOR_BG_HOVER};
+    background: {t.bg_hover};
 }}
 QMenu {{
-    background-color: {COLOR_BG_MID};
-    border: 1px solid {COLOR_BORDER};
-    border-radius: 6px;
+    background-color: {t.bg_mid};
+    border: 1px solid {t.border};
     padding: 4px;
 }}
 QMenu::item {{
-    padding: 6px 20px 6px 12px;
+    padding: 6px 24px 6px 12px;
     border-radius: 4px;
 }}
 QMenu::item:selected {{
-    background-color: {COLOR_BG_HOVER};
-    color: {COLOR_ACCENT};
+    background-color: {t.bg_hover};
 }}
 QMenu::separator {{
     height: 1px;
-    background: {COLOR_BORDER};
-    margin: 4px 8px;
+    background: {t.border};
+    margin: 4px 0;
 }}
 
 /* ===== Toolbar ==================================================== */
 QToolBar {{
-    background-color: {COLOR_BG_MID};
-    border-bottom: 1px solid {COLOR_BORDER};
-    spacing: 4px;
-    padding: 4px 8px;
+    background-color: {t.bg_mid};
+    border-bottom: 1px solid {t.border};
+    padding: 8px;
+    spacing: 12px;
+}}
+QToolBar::separator {{
+    background: {t.border};
+    width: 1px;
+    margin: 0 8px;
 }}
 QToolButton {{
     background-color: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
-    padding: 6px 14px;
-    color: {COLOR_TEXT_PRIMARY};
-    font-size: 13px;
+    padding: 6px 12px;
+    color: {t.text_primary};
 }}
 QToolButton:hover {{
-    background-color: {COLOR_BG_HOVER};
-    border-color: {COLOR_BORDER};
+    background-color: {t.bg_hover};
+    border-color: {t.border};
 }}
 QToolButton:pressed {{
-    background-color: {COLOR_BG_LIGHT};
+    background-color: {t.bg_light};
 }}
 QToolButton#btn_add {{
-    background-color: {COLOR_ACCENT};
-    color: {COLOR_BG_DARK};
+    background-color: {t.accent};
+    color: {t.bg_dark};
     font-weight: 700;
-    border-color: {COLOR_ACCENT};
+    border-color: {t.accent};
 }}
 QToolButton#btn_add:hover {{
-    background-color: {COLOR_ACCENT_HOVER};
-    border-color: {COLOR_ACCENT_HOVER};
+    background-color: {t.accent_hover};
+    border-color: {t.accent_hover};
 }}
 QToolButton#btn_refresh {{
-    border-color: {COLOR_BORDER};
+    border-color: {t.border};
 }}
 
 /* ===== Push Buttons =============================================== */
 QPushButton {{
-    background-color: {COLOR_BG_LIGHT};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_light};
+    border: 1px solid {t.border};
     border-radius: 6px;
     padding: 7px 16px;
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
     font-size: 13px;
 }}
 QPushButton:hover {{
-    background-color: {COLOR_BG_HOVER};
-    border-color: {COLOR_ACCENT};
-    color: {COLOR_ACCENT};
+    background-color: {t.bg_hover};
+    border-color: {t.accent};
+    color: {t.accent};
 }}
 QPushButton:pressed {{
-    background-color: {COLOR_BG_DARK};
+    background-color: {t.bg_dark};
 }}
 QPushButton#btn_primary {{
-    background-color: {COLOR_ACCENT};
-    border-color: {COLOR_ACCENT};
-    color: {COLOR_BG_DARK};
+    background-color: {t.accent};
+    border-color: {t.accent};
+    color: {t.bg_dark};
     font-weight: 700;
 }}
 QPushButton#btn_primary:hover {{
-    background-color: {COLOR_ACCENT_HOVER};
-    border-color: {COLOR_ACCENT_HOVER};
+    background-color: {t.accent_hover};
+    border-color: {t.accent_hover};
 }}
 QPushButton#btn_danger {{
     background-color: transparent;
-    border-color: {COLOR_LOSS};
-    color: {COLOR_LOSS};
+    border-color: {t.loss};
+    color: {t.loss};
 }}
 QPushButton#btn_danger:hover {{
-    background-color: {COLOR_LOSS_BG};
+    background-color: {t.loss_bg};
 }}
 
 /* ===== Table ====================================================== */
 QTableWidget {{
-    background-color: {COLOR_BG_MID};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_mid};
+    border: 1px solid {t.border};
     border-radius: 8px;
-    gridline-color: {COLOR_BORDER};
-    selection-background-color: {COLOR_BG_HOVER};
-    selection-color: {COLOR_TEXT_PRIMARY};
-    alternate-background-color: {COLOR_BG_DARK};
+    gridline-color: {t.border};
+    selection-background-color: {t.bg_hover};
+    selection-color: {t.text_primary};
+    alternate-background-color: {t.bg_dark};
 }}
 QTableWidget::item {{
     padding: 8px 12px;
     border: none;
 }}
 QTableWidget::item:selected {{
-    background-color: {COLOR_BG_HOVER};
-    color: {COLOR_TEXT_PRIMARY};
+    background-color: {t.bg_hover};
+    color: {t.text_primary};
 }}
 QHeaderView::section {{
-    background-color: {COLOR_HEADER_BG};
-    color: {COLOR_TEXT_SECONDARY};
+    background-color: {t.header_bg};
+    color: {t.text_secondary};
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     padding: 10px 12px;
     border: none;
-    border-bottom: 2px solid {COLOR_BORDER};
-    border-right: 1px solid {COLOR_BORDER};
+    border-bottom: 2px solid {t.border};
+    border-right: 1px solid {t.border};
 }}
 QHeaderView::section:last {{
     border-right: none;
@@ -183,34 +250,34 @@ QHeaderView::section:last {{
 
 /* ===== Inputs ===================================================== */
 QLineEdit {{
-    background-color: {COLOR_BG_LIGHT};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_light};
+    border: 1px solid {t.border};
     border-radius: 6px;
     padding: 8px 12px;
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
     font-size: 13px;
-    selection-background-color: {COLOR_ACCENT_DIM};
+    selection-background-color: {t.accent_dim};
 }}
 QLineEdit:focus {{
-    border-color: {COLOR_ACCENT};
-    background-color: {COLOR_BG_MID};
+    border-color: {t.accent};
+    background-color: {t.bg_mid};
 }}
 QLineEdit:read-only {{
-    color: {COLOR_TEXT_SECONDARY};
-    background-color: {COLOR_BG_DARK};
+    color: {t.text_secondary};
+    background-color: {t.bg_dark};
 }}
 
 QComboBox {{
-    background-color: {COLOR_BG_LIGHT};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_light};
+    border: 1px solid {t.border};
     border-radius: 6px;
     padding: 7px 12px;
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
     font-size: 13px;
     min-width: 80px;
 }}
 QComboBox:focus {{
-    border-color: {COLOR_ACCENT};
+    border-color: {t.accent};
 }}
 QComboBox::drop-down {{
     border: none;
@@ -222,49 +289,49 @@ QComboBox::down-arrow {{
     height: 0;
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
-    border-top: 6px solid {COLOR_TEXT_SECONDARY};
+    border-top: 6px solid {t.text_secondary};
     margin-right: 6px;
 }}
 QComboBox QAbstractItemView {{
-    background-color: {COLOR_BG_MID};
-    border: 1px solid {COLOR_BORDER};
-    selection-background-color: {COLOR_BG_HOVER};
-    selection-color: {COLOR_ACCENT};
+    background-color: {t.bg_mid};
+    border: 1px solid {t.border};
+    selection-background-color: {t.bg_hover};
+    selection-color: {t.accent};
     padding: 4px;
     border-radius: 6px;
 }}
 
 QDateEdit {{
-    background-color: {COLOR_BG_LIGHT};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_light};
+    border: 1px solid {t.border};
     border-radius: 6px;
     padding: 7px 12px;
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
     font-size: 13px;
 }}
 QDateEdit:focus {{
-    border-color: {COLOR_ACCENT};
+    border-color: {t.accent};
 }}
 
 QSpinBox, QDoubleSpinBox {{
-    background-color: {COLOR_BG_LIGHT};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_light};
+    border: 1px solid {t.border};
     border-radius: 6px;
     padding: 7px 12px;
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
     font-size: 13px;
 }}
 QSpinBox:focus, QDoubleSpinBox:focus {{
-    border-color: {COLOR_ACCENT};
+    border-color: {t.accent};
 }}
 
 /* ===== Labels ===================================================== */
 QLabel {{
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
     background: transparent;
 }}
 QLabel#label_section {{
-    color: {COLOR_TEXT_SECONDARY};
+    color: {t.text_secondary};
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -273,9 +340,9 @@ QLabel#label_section {{
 
 /* ===== Status Bar ================================================= */
 QStatusBar {{
-    background-color: {COLOR_BG_MID};
-    border-top: 1px solid {COLOR_BORDER};
-    color: {COLOR_TEXT_SECONDARY};
+    background-color: {t.bg_mid};
+    border-top: 1px solid {t.border};
+    color: {t.text_secondary};
     font-size: 12px;
     padding: 2px 8px;
 }}
@@ -285,85 +352,85 @@ QStatusBar::item {{
 
 /* ===== Scrollbars ================================================= */
 QScrollBar:vertical {{
-    background: {COLOR_BG_DARK};
+    background: {t.bg_dark};
     width: 8px;
     border-radius: 4px;
     margin: 0;
 }}
 QScrollBar::handle:vertical {{
-    background: {COLOR_TEXT_MUTED};
+    background: {t.text_muted};
     border-radius: 4px;
     min-height: 24px;
 }}
 QScrollBar::handle:vertical:hover {{
-    background: {COLOR_TEXT_SECONDARY};
+    background: {t.text_secondary};
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0;
 }}
 QScrollBar:horizontal {{
-    background: {COLOR_BG_DARK};
+    background: {t.bg_dark};
     height: 8px;
     border-radius: 4px;
 }}
 QScrollBar::handle:horizontal {{
-    background: {COLOR_TEXT_MUTED};
+    background: {t.text_muted};
     border-radius: 4px;
     min-width: 24px;
 }}
 QScrollBar::handle:horizontal:hover {{
-    background: {COLOR_TEXT_SECONDARY};
+    background: {t.text_secondary};
 }}
 
 /* ===== Progress Bar =============================================== */
 QProgressBar {{
-    border: 1px solid {COLOR_BORDER};
+    border: 1px solid {t.border};
     border-radius: 4px;
-    background: {COLOR_BG_DARK};
+    background: {t.bg_dark};
     height: 6px;
     text-align: center;
     font-size: 0px;
 }}
 QProgressBar::chunk {{
-    background-color: {COLOR_ACCENT};
+    background-color: {t.accent};
     border-radius: 4px;
 }}
 
 /* ===== Tab Widget ================================================= */
 QTabWidget::pane {{
-    border: 1px solid {COLOR_BORDER};
+    border: 1px solid {t.border};
     border-radius: 8px;
-    background: {COLOR_BG_MID};
+    background: {t.bg_mid};
 }}
 QTabBar::tab {{
-    background: {COLOR_BG_MID};
-    border: 1px solid {COLOR_BORDER};
+    background: {t.bg_mid};
+    border: 1px solid {t.border};
     padding: 8px 20px;
     margin-right: 2px;
     border-radius: 6px 6px 0 0;
-    color: {COLOR_TEXT_SECONDARY};
+    color: {t.text_secondary};
 }}
 QTabBar::tab:selected {{
-    background: {COLOR_BG_LIGHT};
-    color: {COLOR_ACCENT};
-    border-bottom-color: {COLOR_BG_LIGHT};
+    background: {t.bg_light};
+    color: {t.accent};
+    border-bottom-color: {t.bg_light};
 }}
 QTabBar::tab:hover {{
-    color: {COLOR_TEXT_PRIMARY};
+    color: {t.text_primary};
 }}
 
 /* ===== Dialog ===================================================== */
 QDialog {{
-    background-color: {COLOR_BG_MID};
-    border: 1px solid {COLOR_BORDER};
+    background-color: {t.bg_mid};
+    border: 1px solid {t.border};
     border-radius: 10px;
 }}
 
 /* ===== Tooltip ==================================================== */
 QToolTip {{
-    background-color: {COLOR_BG_MID};
-    border: 1px solid {COLOR_BORDER};
-    color: {COLOR_TEXT_PRIMARY};
+    background-color: {t.bg_mid};
+    border: 1px solid {t.border};
+    color: {t.text_primary};
     border-radius: 4px;
     padding: 4px 8px;
     font-size: 12px;
@@ -371,16 +438,16 @@ QToolTip {{
 
 /* ===== Splitter =================================================== */
 QSplitter::handle {{
-    background: {COLOR_BORDER};
+    background: {t.border};
 }}
 
 /* ===== Group Box ================================================== */
 QGroupBox {{
-    border: 1px solid {COLOR_BORDER};
+    border: 1px solid {t.border};
     border-radius: 8px;
     margin-top: 12px;
     padding: 12px;
-    color: {COLOR_TEXT_SECONDARY};
+    color: {t.text_secondary};
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -392,15 +459,3 @@ QGroupBox::title {{
     padding: 0 6px;
 }}
 """
-
-# Colour constants re-exported for use in Python code
-__all__ = [
-    "MAIN_STYLESHEET",
-    "COLOR_PROFIT", "COLOR_PROFIT_BG",
-    "COLOR_LOSS", "COLOR_LOSS_BG",
-    "COLOR_NEUTRAL",
-    "COLOR_ACCENT",
-    "COLOR_TEXT_PRIMARY", "COLOR_TEXT_SECONDARY",
-    "COLOR_BG_MID", "COLOR_BG_LIGHT", "COLOR_BG_DARK",
-    "COLOR_BORDER", "COLOR_WARN", "COLOR_WARN_BG",
-]
