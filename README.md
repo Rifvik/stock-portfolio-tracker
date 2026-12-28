@@ -1,5 +1,7 @@
 # Global Stock Portfolio Tracker
 
+> **NEW in v2 (`rust-tauri/`):** Native **Rust + Tauri v2** rewrite (**6.40 MB** single `.exe`, zero Python/PySide6/pandas) with concurrent async Yahoo Finance & FX fetching, pure-Rust `calamine` Excel/CSV import, **Annualized XIRR**, **Regional Capital Gains Tax Estimator** (India STCG/LTCG, US, Singapore 0%), live **US/IN/SG Market Hours**, **System Tray Price Alerts**, inline 30D sparklines, and **Historical Benchmark Charts** (`^GSPC`, `^NSEI`, `^STI`) — 100% compatible with your existing `%APPDATA%\StockPortfolioTracker\portfolio.db`. Build directly with `cd rust-tauri\src-tauri && cargo build --release`.
+
 [![Latest Release](https://img.shields.io/github/v/release/Rifvik/stock-portfolio-tracker?color=00c853&label=Download%20.exe)](https://github.com/Rifvik/stock-portfolio-tracker/releases/latest)
 
 A cross-platform Windows desktop application for tracking stock portfolios across **US, India (NSE/BSE), and Singapore (SGX)** markets.
