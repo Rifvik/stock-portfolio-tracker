@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Global Stock Portfolio Tracker v2</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">📈</div>
+        <div>
+          <div class="brand-title">Global Portfolio Tracker <span class="badge">v2 · RUST</span></div>
+          <div class="brand-sub" id="refresh-status">US · India (NSE/BSE) · Singapore (SGX)</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div id="market-hours" class="market-hours"></div>
+        <select id="sel-ccy" title="Display currency">
+          <option value="USD">USD ($)</option>
+          <option value="INR">INR (₹)</option>
+          <option value="SGD">SGD (S$)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+        </select>
+        <button class="btn" id="btn-refresh">↻ Refresh</button>
+        <button class="btn" id="btn-import">📥 Import</button>
+        <button class="btn" id="btn-export">📤 CSV</button>
+        <button class="btn btn-primary" id="btn-add-pos">+ Add Position</button>
+      </div>
+    </header>
+
+    <!-- Triggered Price Alerts Banner -->
+    <div class="alert-banner hidden" id="alert-banner"></div>
+
+    <!-- KPI Summary Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span>Portfolio Value</span>
+        <strong id="kpi-value">—</strong>
+        <small id="kpi-count">0 positions</small>
+      </div>
+      <div class="kpi-card">
+        <span>Total Invested</span>
+        <strong id="kpi-cost">—</strong>
+        <small id="kpi-cache-tag">Live Quotes</small>
+      </div>
+      <div class="kpi-card">
+        <span>Unrealized P&amp;L</span>
+        <strong id="kpi-pnl">—</strong>
+        <small id="kpi-pnl-pct">0.00%</small>
+      </div>
+      <div class="kpi-card">
+        <span>Today's Change</span>
+        <strong id="kpi-day">—</strong>
+        <small id="kpi-day-pct">0.00%</small>
+      </div>
+      <div class="kpi-card">
+        <span>Portfolio XIRR (Ann.)</span>
+        <strong id="kpi-xirr">—</strong>
+        <small>Date-weighted return</small>
+      </div>
+      <div class="kpi-card">
+        <span>Est. Cap Gains Tax</span>
+        <strong id="kpi-tax">—</strong>
+        <small>US / IN / SG rules</small>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="holdings">💼 Holdings</button>
+      <button class="tab" data-tab="analytics">📊 Analytics &amp; Tax</button>
+      <button class="tab" data-tab="alerts">🔔 Price Alerts</button>
+      <button class="tab" data-tab="settings">⚙️ Settings &amp; Import</button>
+    </nav>
+
+    <!-- TAB 1: HOLDINGS -->
+    <main class="tab-panel active" id="tab-holdings">
+      <section class="panel">
+        <div class="panel-head">
+          <input type="text" id="inp-search" class="search-input" placeholder="Search ticker, name, market, or notes…" />
+          <div class="btn-row">
+            <select id="sel-sort">
+              <option value="value">Sort: Value (High→Low)</option>
+              <option value="pnl_pct">Sort: P&amp;L % (High→Low)</option>
+              <option value="day_pct">Sort: Today % (High→Low)</option>
+              <option value="ticker">Sort: Ticker (A→Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol / Market</th>
+                <th>Qty</th>
+                <th>Avg Buy</th>
+                <th>Live Price</th>
+                <th>30D Trend</th>
+                <th>Day Chg</th>
+                <th>Value</th>
+                <th>Unrealized P&amp;L</th>
+                <th>Wt%</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="holdings-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Interactive Historical Chart & Benchmark Comparison Drawer -->
+      <section class="panel mt-12 hidden" id="chart-drawer">
+        <div class="panel-head">
+          <div>
+            <h2 id="chart-title">Symbol Chart</h2>
+            <span class="muted" id="chart-sub">Normalized return comparison</span>
+          </div>
+          <div class="btn-row">
+            <select id="sel-chart-range">
+              <option value="1mo">1M</option>
+              <option value="3mo" selected>3M</option>
+              <option value="6mo">6M</option>
+              <option value="1y">1Y</option>
+              <option value="5y">5Y</option>
+            </select>
+            <select id="sel-benchmark">
+              <option value="">No Benchmark</option>
+              <option value="^GSPC" selected>vs S&amp;P 500 (^GSPC)</option>
+              <option value="^NSEI">vs Nifty 50 (^NSEI)</option>
+              <option value="^STI">vs Singapore STI (^STI)</option>
+            </select>
+            <button class="btn btn-sm" id="btn-close-chart">✕</button>
+          </div>
+        </div>
+        <canvas id="history-canvas" width="1140" height="240"></canvas>
+      </section>
+    </main>
+
+    <!-- TAB 2: ANALYTICS & TAX -->
+    <main class="tab-panel" id="tab-analytics">
+      <div class="grid-2col">
+        <section class="panel">
+          <div class="panel-head"><h2>Allocation by Market</h2></div>
+          <div id="alloc-market" class="alloc-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Allocation by Currency</h2></div>
+          <div id="alloc-ccy" class="alloc-list"></div>
+        </section>
+      </div>
+
+      <section class="panel mt-12">
+        <div class="panel-head">
+          <h2>Regional Capital Gains Tax Estimator</h2>
+          <span class="muted">India: STCG 20% (&lt;1y) / LTCG 12.5% · US: STCG ~24% / LTCG ~15% · Singapore SGX: 0%</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Market</th>
+                <th>Holding Days</th>
+                <th>Unrealized Gain</th>
+                <th>Tax Bracket</th>
+                <th>Estimated Tax</th>
+              </tr>
+            </thead>
+            <tbody id="tax-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: PRICE ALERTS -->
+    <main class="tab-panel" id="tab-alerts">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Create Price Alert</h2>
+          <span class="muted">Evaluated automatically on every live quote refresh</span>
+        </div>
+        <div class="alert-form">
+          <input type="text" id="al-symbol" placeholder="Full symbol (e.g. AAPL, RELIANCE.NS, D05.SI)" />
+          <select id="al-cond">
+            <option value="above">Price Above (≥)</option>
+            <option value="below">Price Below (≤)</option>
+            <option value="pct_drop">Daily Drop ≥ %</option>
+          </select>
+          <input type="number" id="al-target" step="0.01" placeholder="Target value" />
+          <input type="text" id="al-note" placeholder="Optional note" />
+          <button class="btn btn-primary" id="btn-add-alert">+ Add Alert</button>
+        </div>
+        <div id="alerts-list" class="alerts-list mt-12"></div>
+      </section>
+    </main>
+
+    <!-- TAB 4: SETTINGS & IMPORT -->
+    <main class="tab-panel" id="tab-settings">
+      <div class="grid-2col">
+        <section class="panel">
+          <div class="panel-head"><h2>Refresh &amp; System Tray</h2></div>
+          <div class="stack">
+            <label class="field">
+              <span>Auto-Refresh Interval</span>
+              <select id="sel-auto-refresh">
+                <option value="0">Manual Only</option>
+                <option value="30">Every 30 seconds</option>
+                <option value="60">Every 60 seconds</option>
+                <option value="300">Every 5 minutes</option>
+              </select>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="chk-min-tray" />
+              <span>Closing window hides silently to Windows System Tray</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>CSV / Excel Import Preview</h2>
+            <button class="btn btn-sm btn-primary" id="btn-pick-import">Browse .csv / .xlsx</button>
+          </div>
+          <div id="import-preview-area" class="muted">
+            Supports generic CSV/Excel plus broker headers (Zerodha Kite, IBKR, Moomoo, Robinhood). Uses pure-Rust <code>calamine</code>.
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ADD / EDIT POSITION MODAL -->
+  <div class="modal-backdrop hidden" id="pos-modal">
+    <div class="modal">
+      <div class="panel-head">
+        <h2 id="modal-title">Add Position</h2>
+        <button class="btn btn-sm" id="btn-modal-close">✕</button>
+      </div>
+      <div class="form-grid">
+        <label class="field">
+          <span>Market / Exchange</span>
+          <select id="m-market">
+            <option value="">US (NYSE / NASDAQ)</option>
+            <option value=".NS">India NSE (.NS)</option>
+            <option value=".BO">India BSE (.BO)</option>
+            <option value=".SI">Singapore SGX (.SI)</option>
+            <option value=".L">London LSE (.L)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Ticker Symbol</span>
+          <div class="inline-row">
+            <input type="text" id="m-ticker" placeholder="AAPL / RELIANCE / D05" />
+            <button class="btn btn-sm" id="btn-validate">Check</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>Quantity</span>
+          <input type="number" id="m-qty" step="any" min="0" placeholder="10" />
+        </label>
+        <label class="field">
+          <span>Avg Buy Price (Native Currency)</span>
+          <input type="number" id="m-price" step="any" min="0" placeholder="185.50" />
+        </label>
+        <label class="field">
+          <span>Currency</span>
+          <select id="m-ccy">
+            <option value="USD">USD</option>
+            <option value="INR">INR</option>
+            <option value="SGD">SGD</option>
+            <option value="GBP">GBP</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Purchase Date (for XIRR &amp; Tax)</span>
+          <input type="date" id="m-date" />
+        </label>
+      </div>
+      <label class="field mt-10">
+        <span>Notes</span>
+        <input type="text" id="m-notes" placeholder="Optional thesis or broker tag…" />
+      </label>
+      <div class="muted mt-10" id="m-validate-msg"></div>
+      <div class="btn-row mt-12" style="justify-content: flex-end;">
+        <button class="btn" id="btn-modal-cancel">Cancel</button>
+        <button class="btn btn-primary" id="btn-modal-save">Save Position</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

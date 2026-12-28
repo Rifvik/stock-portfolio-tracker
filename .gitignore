@@ -25,3 +25,5 @@ venv/
 # OS
 Thumbs.db
 .DS_Store
+rust-tauri/src-tauri/target/
+rust-tauri/src-tauri/gen/
